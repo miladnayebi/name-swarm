@@ -38,6 +38,8 @@ The share icon under the name opens sharing, as confirmed in
   receive files this way; iPhones cannot.
 
 Opening the Bluetooth screen turns Wi-Fi off and going back turns it on again.
+Leaving the share screen turns Wi-Fi off, so the page is only reachable while
+sharing is open.
 Bluetooth starts on first use and stays initialized until the board restarts:
 the ESP32-S31 controller in this ESP-IDF crashes if started a second time after
 a shutdown. The particles live in PSRAM (about 5 ms of physics per frame) so

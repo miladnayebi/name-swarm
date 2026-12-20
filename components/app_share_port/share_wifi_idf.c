@@ -238,7 +238,7 @@ void share_wifi_suspend(void)
     }
     s_wifi.suspended = true;
     radio_off();
-    ESP_LOGI(TAG, "suspended for Bluetooth");
+    ESP_LOGI(TAG, "suspended");
 }
 
 void share_wifi_resume(void)

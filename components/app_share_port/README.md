@@ -23,6 +23,9 @@ OBEX (`obex.c`, host-tested). The board answers yes to numeric comparison and
 shows the code; the person accepts on the phone. Bonds live in the default NVS
 partition.
 
+The web page is served only while the share screen is open: closing it turns
+Wi-Fi off (the files stay cached) and opening it again reconnects.
+
 Bluetooth starts on first use and then stays up for the rest of the boot,
 quiet (no discovery, no link, not discoverable) between uses. In this ESP-IDF
 the S31 controller crashes on a second `esp_bt_controller_init()` after a

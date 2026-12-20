@@ -72,7 +72,10 @@ void share_port_bt_cancel(void)
 void share_port_close(void)
 {
     share_bt_close();
-    s_resume_wifi = false;      /* the next share screen starts it again */
+    /* Off the share screen nothing is served: Wi-Fi goes off (the files stay
+     * cached) and the next share screen brings it back. */
+    s_resume_wifi = false;
+    share_wifi_suspend();
 }
 
 void share_port_status(share_port_status_t *status)

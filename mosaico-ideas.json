@@ -1,0 +1,32 @@
+{
+  "schema": "mosaico-ideas/project-release/1",
+  "project": {
+    "title": "Name Swarm",
+    "content_type": "software",
+    "category_id": 26,
+    "tags": ["toy", "particles", "name", "animation", "gif", "bluetooth"]
+  },
+  "firmware": "build/name_swarm-system-update.irisfw",
+  "website": {
+    "readme": "release/website/readme.md",
+    "changelog": "release/website/changelog.md",
+    "covers": ["release/website/cover.png"]
+  },
+  "device": {
+    "default_locale": "en",
+    "presentations": {
+      "zh-CN": {
+        "name": "粒子写名",
+        "description": "输入一个名字，3000 颗粒子飞来拼出它。拖动、轻点或摇一摇让它们散开，再把动图或照片通过 Wi-Fi 或蓝牙发到手机。",
+        "font": "release/assets/fonts/NotoSansSC-subset.otf",
+        "icon": "release/assets/icon.png"
+      },
+      "en": {
+        "name": "Name Swarm",
+        "description": "Type a name and 3000 particles fly together to spell it. Drag, tap or shake to scatter them, then send a GIF or photo to your phone over Wi-Fi or Bluetooth.",
+        "font": "release/assets/fonts/NotoSansSC-subset.otf",
+        "icon": "release/assets/icon.png"
+      }
+    }
+  }
+}

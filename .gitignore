@@ -48,3 +48,6 @@ __pycache__/
 Thumbs.db
 
 # Keep sdkconfig*.defaults, idf_component.yml and source assets versioned.
+
+# Packaged release bundles (rebuilt from source)
+dist/
