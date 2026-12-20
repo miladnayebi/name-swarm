@@ -1,0 +1,137 @@
+{
+ "events": [
+  {
+   "frame": 2,
+   "type": "tap",
+   "track": 0,
+   "x": 240,
+   "y": 240
+  },
+  {
+   "frame": 6,
+   "type": "tap",
+   "track": 0,
+   "x": 60,
+   "y": 221
+  },
+  {
+   "frame": 9,
+   "type": "tap",
+   "track": 0,
+   "x": 420,
+   "y": 277
+  },
+  {
+   "frame": 12,
+   "type": "tap",
+   "track": 0,
+   "x": 420,
+   "y": 277
+  },
+  {
+   "frame": 15,
+   "type": "tap",
+   "track": 0,
+   "x": 60,
+   "y": 221
+  },
+  {
+   "frame": 18,
+   "type": "tap",
+   "track": 0,
+   "x": 360,
+   "y": 389
+  },
+  {
+   "frame": 21,
+   "type": "tap",
+   "track": 0,
+   "x": 360,
+   "y": 277
+  },
+  {
+   "frame": 24,
+   "type": "tap",
+   "track": 0,
+   "x": 60,
+   "y": 221
+  },
+  {
+   "frame": 27,
+   "type": "tap",
+   "track": 0,
+   "x": 240,
+   "y": 333
+  },
+  {
+   "frame": 30,
+   "type": "tap",
+   "track": 0,
+   "x": 120,
+   "y": 277
+  },
+  {
+   "frame": 33,
+   "type": "tap",
+   "track": 0,
+   "x": 60,
+   "y": 221
+  },
+  {
+   "frame": 36,
+   "type": "tap",
+   "track": 0,
+   "x": 180,
+   "y": 389
+  },
+  {
+   "frame": 39,
+   "type": "tap",
+   "track": 0,
+   "x": 420,
+   "y": 389
+  },
+  {
+   "frame": 42,
+   "type": "tap",
+   "track": 0,
+   "x": 240,
+   "y": 445
+  },
+  {
+   "frame": 135,
+   "type": "tap",
+   "track": 0,
+   "x": 240,
+   "y": 240
+  },
+  {
+   "frame": 225,
+   "type": "action",
+   "code": 6,
+   "pressed": true
+  },
+  {
+   "frame": 226,
+   "type": "action",
+   "code": 6,
+   "pressed": false
+  },
+  {
+   "frame": 315,
+   "type": "pointer",
+   "track": 0,
+   "x": 240,
+   "y": 240,
+   "pressed": true
+  },
+  {
+   "frame": 350,
+   "type": "pointer",
+   "track": 0,
+   "x": 240,
+   "y": 240,
+   "pressed": false
+  }
+ ]
+}

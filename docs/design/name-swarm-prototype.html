@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Name Particles – design prototype</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; background: #15161a; color: #ccc;
+         font: 14px/1.45 system-ui, sans-serif; display: flex; gap: 32px;
+         align-items: flex-start; justify-content: center; padding: 32px; box-sizing: border-box; flex-wrap: wrap; }
+  .device { width: 480px; height: 480px; border-radius: 60px; overflow: hidden;
+            background: #000; box-shadow: 0 0 0 10px #2a2b30, 0 20px 60px #0008; position: relative; }
+  canvas { display: block; touch-action: none; cursor: pointer; }
+  .panel { max-width: 340px; }
+  h1 { font-size: 18px; color: #fff; margin: 0 0 8px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #888; margin: 20px 0 6px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { background: #2a2b30; color: #ddd; border: 1px solid #3a3b40; border-radius: 6px;
+           padding: 6px 10px; font: inherit; cursor: pointer; }
+  button.on { background: #ff4c00; border-color: #ff4c00; color: #000; }
+  ul { padding-left: 18px; margin: 6px 0; } li { margin: 3px 0; }
+  .muted { color: #888; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="device"><canvas id="c" width="480" height="480"></canvas></div>
+<div class="panel">
+  <h1>Name Particles — design prototype</h1>
+  <div class="muted">480×480 with the R60 rounded-corner mask. Use the screen like the touch panel.</div>
+
+  <h2>Particle look</h2>
+  <div class="row" id="looks">
+    <button data-look="dots" class="on">Dots</button>
+    <button data-look="fibers">Fibers</button>
+  </div>
+
+  <h2>Arrival animation</h2>
+  <div class="row" id="anims">
+    <button data-anim="swarm" class="on">Swarm</button>
+    <button data-anim="rain">Rain</button>
+    <button data-anim="vortex">Vortex</button>
+    <button data-anim="cycle">Cycle each time</button>
+  </div>
+
+  <h2>Particles</h2>
+  <div class="row" id="counts">
+    <button data-n="1500">1500</button>
+    <button data-n="3000" class="on">3000</button>
+    <button data-n="5000">5000</button>
+  </div>
+
+  <h2>Interactions</h2>
+  <ul>
+    <li><b>Idle:</b> particles drift in a slow current. Tap → keyboard.</li>
+    <li><b>Keyboard:</b> A–Z, space, ⌫, OK (max 12 letters). The swarm dims behind it.</li>
+    <li><b>Name:</b> particles fly in and shimmer in place.</li>
+    <li>Drag a finger → particles part around it and flow back.</li>
+    <li>Tap → burst and re-form (next animation in Cycle mode).</li>
+    <li>Hold 1 s → orange ring fills → keyboard for a new name.</li>
+    <li class="muted">On the device a shake would also burst, and tilt would sway the loose particles (IMU) — not shown here.</li>
+  </ul>
+</div>
+
+<script>
+const W = 480, H = 480, CX = W / 2, CY = H / 2;
+const ORANGE = [255, 76, 0], WHITE = [255, 255, 255];
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+
+let look = 'dots', animMode = 'swarm', cycleIdx = 0, N = 3000;
+let state = 'idle';            // idle | keyboard | name
+let name = '', typed = '';
+let P = [];                    // particles
+let targets = [];              // [x,y] from text
+let t0 = 0, animKind = 'swarm';
+let pointer = { down: false, x: 0, y: 0, t: 0, moved: false };
+let holdP = 0;
+
+/* ---------- particles ---------- */
+function makeParticles(n) {
+  P = [];
+  for (let i = 0; i < n; i++) {
+    P.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0,
+             tx: null, ty: null, delay: 0, ang: Math.random() * Math.PI,
+             spin: (Math.random() - .5) * .04, tw: Math.random() * 6.28,
+             orange: Math.random() < .12, size: Math.random() < .25 ? 2 : 1.4 });
+  }
+  if (state === 'name') assignTargets(false);
+}
+
+function flow(x, y, t) {   // smooth pseudo-noise current
+  return Math.sin(x * .011 + t * .3) * 1.3 + Math.cos(y * .013 - t * .22) * 1.1 + Math.sin((x + y) * .006 + t * .17);
+}
+
+/* ---------- text → target points ---------- */
+function textTargets(str) {
+  const off = document.createElement('canvas'); off.width = W; off.height = H;
+  const o = off.getContext('2d');
+  const words = str.length > 7 && str.includes(' ') ? splitTwo(str) : [str];
+  let size = 150;
+  o.font = `900 ${size}px "Arial Black", system-ui, sans-serif`;
+  const widest = () => Math.max(...words.map(w => o.measureText(w).width));
+  while ((widest() > 400 || size * words.length * 1.05 > 330) && size > 30) {
+    size -= 4; o.font = `900 ${size}px "Arial Black", system-ui, sans-serif`;
+  }
+  o.fillStyle = '#fff'; o.textAlign = 'center'; o.textBaseline = 'middle';
+  const lh = size * 1.05;
+  words.forEach((w, i) => o.fillText(w, CX, CY + (i - (words.length - 1) / 2) * lh));
+  const data = o.getImageData(0, 0, W, H).data, pts = [];
+  // pick a step that gives roughly 80% of particles a home
+  for (let step = 2; step < 10; step += .5) {
+    pts.length = 0;
+    for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) {
+      const xi = x | 0, yi = y | 0;
+      if (data[(yi * W + xi) * 4 + 3] > 128) pts.push([x + (Math.random() - .5) * step * .6, y + (Math.random() - .5) * step * .6]);
+    }
+    if (pts.length <= P.length * .8) break;
+  }
+  return pts;
+}
+function splitTwo(s) {
+  const mid = s.length / 2; let best = -1;
+  for (let i = 0; i < s.length; i++) if (s[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+  return [s.slice(0, best), s.slice(best + 1)];
+}
+
+function assignTargets(burst) {
+  targets = textTargets(name);
+  const idx = [...P.keys()].sort(() => Math.random() - .5);
+  P.forEach(p => { p.tx = p.ty = null; });
+  targets.forEach((tp, i) => { const p = P[idx[i]]; p.tx = tp[0]; p.ty = tp[1]; });
+  animKind = animMode === 'cycle' ? ['swarm', 'rain', 'vortex'][cycleIdx++ % 3] : animMode;
+  t0 = performance.now() / 1000;
+  P.forEach(p => {
+    if (burst) { const a = Math.atan2(p.y - CY, p.x - CX) + (Math.random() - .5); const s = 6 + Math.random() * 10;
+                 p.vx += Math.cos(a) * s; p.vy += Math.sin(a) * s; }
+    if (animKind === 'rain') { p.delay = p.tx == null ? 0 : (p.tx / W) * .9 + Math.random() * .3;
+                               if (!burst && p.tx != null) { p.y = -10 - Math.random() * 200; p.x = p.tx + (Math.random() - .5) * 40; p.vx = p.vy = 0; } }
+    else if (animKind === 'vortex') p.delay = Math.random() * .4;
+    else p.delay = Math.random() * .6;
+  });
+}
+
+/* ---------- keyboard ---------- */
+const KEYS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').concat(['␣', '⌫']);
+const KB = { cols: 7, kw: 54, kh: 50, gap: 6, top: 196 };
+KB.left = CX - (KB.cols * KB.kw + (KB.cols - 1) * KB.gap) / 2;
+function keyRects() {
+  const r = KEYS.map((k, i) => ({ k, x: KB.left + (i % KB.cols) * (KB.kw + KB.gap), y: KB.top + ((i / KB.cols) | 0) * (KB.kh + KB.gap), w: KB.kw, h: KB.kh }));
+  r.push({ k: 'OK', x: CX - 70, y: KB.top + 4 * (KB.kh + KB.gap) + 4, w: 140, h: 42 });
+  return r;
+}
+let pressedKey = null, pressedAt = 0;
+
+/* ---------- tiny 5x7 dot font for UI text ---------- */
+const F = {A:'01110100011000111111100011000110001',B:'11110100011000111110100011000111110',C:'01110100011000010000100001000101110',D:'11110100011000110001100011000111110',E:'11111100001000011110100001000011111',F:'11111100001000011110100001000010000',G:'01110100011000010111100011000101111',H:'10001100011000111111100011000110001',I:'01110001000010000100001000010001110',J:'00111000100001000010000101001001100',K:'10001100101010011000101001001010001',L:'10000100001000010000100001000011111',M:'10001110111010110101100011000110001',N:'10001100011100110101100111000110001',O:'01110100011000110001100011000101110',P:'11110100011000111110100001000010000',Q:'01110100011000110001101011001001101',R:'11110100011000111110101001001010001',S:'01111100001000001110000010000111110',T:'11111001000010000100001000010000100',U:'10001100011000110001100011000101110',V:'10001100011000110001100010101000100',W:'10001100011000110101101011010101010',X:'10001100010101000100010101000110001',Y:'10001100010101000100001000010000100',Z:'11111000010001000100010001000011111',' ':'00000000000000000000000000000000000','_':'00000000000000000000000000000011111'};
+function dotText(s, cx, cy, pitch, col, a = 1) {
+  const w = s.length * 6 * pitch - pitch; let x0 = cx - w / 2, y0 = cy - 3.5 * pitch;
+  g.fillStyle = `rgba(${col},${a})`;
+  for (const ch of s) { const m = F[ch] || F[' '];
+    for (let i = 0; i < 35; i++) if (m[i] === '1') { g.beginPath(); g.arc(x0 + (i % 5) * pitch, y0 + ((i / 5) | 0) * pitch, pitch * .38, 0, 6.29); g.fill(); }
+    x0 += 6 * pitch; }
+}
+
+/* ---------- update/draw ---------- */
+function step(now) {
+  const t = now / 1000, el = t - t0;
+  const dim = state === 'keyboard';
+  // physics
+  for (const p of P) {
+    let ax = 0, ay = 0;
+    const homed = state === 'name' && p.tx != null && el > p.delay;
+    if (homed) {
+      const dx = p.tx - p.x, dy = p.ty - p.y;
+      if (animKind === 'vortex' && el < p.delay + 1.2) {
+        const r = Math.hypot(p.x - CX, p.y - CY) + 1, k = Math.max(0, 1 - (el - p.delay) / 1.2);
+        ax += (-(p.y - CY) / r) * 1.4 * k; ay += ((p.x - CX) / r) * 1.4 * k;
+      }
+      ax += dx * .045; ay += dy * .045;
+      p.vx *= .84; p.vy *= .84;
+      // fine shimmer once settled
+      ax += Math.sin(t * 3 + p.tw) * .05; ay += Math.cos(t * 2.6 + p.tw) * .05;
+    } else if (state === 'name' && animKind === 'rain' && p.tx != null) {
+      p.vy += .02; p.vx *= .98; p.vy *= .98;
+    } else {
+      const a = flow(p.x, p.y, t) + p.tw * .5;          // per-particle heading keeps the swarm spread out
+      ax += Math.cos(a) * .035 + (Math.random() - .5) * .08;
+      ay += Math.sin(a) * .035 + (Math.random() - .5) * .08;
+      p.vx *= .96; p.vy *= .96;
+    }
+    if (pointer.down && state !== 'keyboard') {
+      const dx = p.x - pointer.x, dy = p.y - pointer.y, d2 = dx * dx + dy * dy, R = 55;
+      if (d2 < R * R) { const d = Math.sqrt(d2) + .01, f = (1 - d / R) * 3.2; ax += dx / d * f; ay += dy / d * f; }
+    }
+    p.vx += ax; p.vy += ay; p.x += p.vx; p.y += p.vy;
+    if (!homed) { if (p.x < -5) p.x = W + 5; if (p.x > W + 5) p.x = -5; if (p.y > H + 5) p.y = -5; if (p.y < -230) p.y = H + 5; }
+    p.ang += p.spin + Math.hypot(p.vx, p.vy) * .01;
+  }
+  // draw
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  const lightA = t * .5;
+  for (const p of P) {
+    const homed = state === 'name' && p.tx != null;
+    let a = homed ? .95 : .38;
+    if (dim) a *= .35;
+    const tw = .75 + .25 * Math.sin(t * 2 + p.tw);
+    const col = p.orange ? ORANGE : WHITE;
+    if (look === 'dots') {
+      g.fillStyle = `rgba(${col},${a * tw})`;
+      const s = homed ? p.size + .4 : p.size;
+      g.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+    } else {
+      const sp = Math.hypot(p.vx, p.vy);
+      const ang = sp > .6 ? Math.atan2(p.vy, p.vx) : p.ang;
+      const glint = Math.pow(Math.abs(Math.cos(ang - lightA)), 6);   // fibre catches the light
+      const len = 3 + Math.min(sp * 2.5, 14);
+      g.strokeStyle = `rgba(${col},${a * (.35 + .65 * glint)})`;
+      g.lineWidth = .8;
+      g.beginPath(); g.moveTo(p.x - Math.cos(ang) * len / 2, p.y - Math.sin(ang) * len / 2);
+      g.lineTo(p.x + Math.cos(ang) * len / 2, p.y + Math.sin(ang) * len / 2); g.stroke();
+    }
+  }
+  // overlays
+  if (state === 'idle') {
+    const a = .55 + .35 * Math.sin(t * 2);
+    dotText('TAP TO WRITE', CX, 392, 3, '255,255,255', a);
+    dotText('A NAME', CX, 418, 3, '255,255,255', a);
+  }
+  if (state === 'keyboard') drawKeyboard(t);
+  if (state === 'name' && pointer.down && holdP > 0) {
+    // hold ring of dots
+    const n = 40;
+    for (let i = 0; i < n; i++) {
+      const on = i / n < holdP, ang = -Math.PI / 2 + i / n * Math.PI * 2;
+      g.fillStyle = on ? 'rgb(255,76,0)' : 'rgba(255,255,255,.18)';
+      g.beginPath(); g.arc(CX + Math.cos(ang) * 214, CY + Math.sin(ang) * 214, 3, 0, 6.29); g.fill();
+    }
+  }
+  // hold detection
+  if (state === 'name' && pointer.down && !pointer.moved) {
+    holdP = Math.min(1, (now - pointer.t) / 1000);
+    if (holdP >= 1) { pointer.down = false; holdP = 0; typed = ''; state = 'keyboard'; }
+  } else holdP = 0;
+  requestAnimationFrame(step);
+}
+
+function drawKeyboard(t) {
+  // typed field
+  const shown = typed + (Math.floor(t * 2) % 2 ? '_' : ' ');
+  const pitch = shown.length > 9 ? 4 : 5;
+  dotText(shown, CX, 120, pitch, '255,255,255', 1);
+  g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(CX - 170, 158, 340, 1);
+  for (const r of keyRects()) {
+    const pressed = pressedKey === r.k && performance.now() - pressedAt < 140;
+    const isOk = r.k === 'OK', disabled = isOk && !typed.trim();
+    g.fillStyle = pressed ? 'rgba(255,76,0,.9)' : isOk ? (disabled ? 'rgba(255,76,0,.25)' : 'rgba(255,76,0,1)') : 'rgba(255,255,255,.08)';
+    g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 10); g.fill();
+    const label = r.k === '␣' ? '_' : r.k === '⌫' ? null : r.k;
+    if (label) dotText(label, r.x + r.w / 2, r.y + r.h / 2 + 1, isOk ? 3.2 : 3.4, isOk ? '0,0,0' : '255,255,255', disabled ? .5 : 1);
+    else { // backspace arrow in dots
+      g.fillStyle = '#fff';
+      for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(r.x + 16 + i * 4.4, r.y + r.h / 2, 1.5, 0, 6.29); g.fill(); }
+      for (let i = 1; i < 4; i++) for (const s of [-1, 1]) { g.beginPath(); g.arc(r.x + 16 + i * 3.6, r.y + r.h / 2 + s * i * 3.6, 1.5, 0, 6.29); g.fill(); }
+    }
+  }
+}
+
+/* ---------- input ---------- */
+function pos(e) { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * W / b.width, (e.clientY - b.top) * H / b.height]; }
+cv.addEventListener('pointerdown', e => {
+  const [x, y] = pos(e); cv.setPointerCapture(e.pointerId);
+  pointer = { down: true, x, y, t: performance.now(), moved: false, sx: x, sy: y };
+  if (state === 'keyboard') {
+    for (const r of keyRects()) if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+      pressedKey = r.k; pressedAt = performance.now();
+      if (r.k === '⌫') typed = typed.slice(0, -1);
+      else if (r.k === '␣') { if (typed && !typed.endsWith(' ') && typed.length < 12) typed += ' '; }
+      else if (r.k === 'OK') { if (typed.trim()) { name = typed.trim(); state = 'name'; assignTargets(false); } }
+      else if (typed.length < 12) typed += r.k;
+    }
+    pointer.down = false;
+  }
+});
+cv.addEventListener('pointermove', e => { if (!pointer.down) return; const [x, y] = pos(e); pointer.x = x; pointer.y = y;
+  if (Math.hypot(x - pointer.sx, y - pointer.sy) > 10) pointer.moved = true; });
+cv.addEventListener('pointerup', () => {
+  if (!pointer.down) return; pointer.down = false;
+  const quick = performance.now() - pointer.t < 300 && !pointer.moved;
+  if (!quick) return;
+  if (state === 'idle') { typed = ''; state = 'keyboard'; }
+  else if (state === 'name') assignTargets(true);
+});
+
+function radio(id, attr, set) {
+  document.getElementById(id).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    [...e.currentTarget.children].forEach(c => c.classList.toggle('on', c === b)); set(b.dataset[attr]);
+  });
+}
+radio('looks', 'look', v => look = v);
+radio('anims', 'anim', v => { animMode = v; if (state === 'name') assignTargets(true); });
+radio('counts', 'n', v => { N = +v; makeParticles(N); });
+
+makeParticles(N);
+requestAnimationFrame(step);
+</script>
+</body>
+</html>

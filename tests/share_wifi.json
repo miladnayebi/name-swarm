@@ -1,0 +1,81 @@
+{
+ "events": [
+  {
+   "frame": 2,
+   "type": "tap",
+   "track": 0,
+   "x": 240,
+   "y": 240
+  },
+  {
+   "frame": 6,
+   "type": "tap",
+   "track": 0,
+   "x": 360,
+   "y": 277
+  },
+  {
+   "frame": 9,
+   "type": "tap",
+   "track": 0,
+   "x": 60,
+   "y": 333
+  },
+  {
+   "frame": 12,
+   "type": "tap",
+   "track": 0,
+   "x": 300,
+   "y": 333
+  },
+  {
+   "frame": 15,
+   "type": "tap",
+   "track": 0,
+   "x": 60,
+   "y": 221
+  },
+  {
+   "frame": 18,
+   "type": "tap",
+   "track": 0,
+   "x": 120,
+   "y": 277
+  },
+  {
+   "frame": 21,
+   "type": "tap",
+   "track": 0,
+   "x": 180,
+   "y": 221
+  },
+  {
+   "frame": 24,
+   "type": "tap",
+   "track": 0,
+   "x": 60,
+   "y": 333
+  },
+  {
+   "frame": 30,
+   "type": "tap",
+   "track": 0,
+   "x": 240,
+   "y": 445
+  },
+  {
+   "frame": 106,
+   "type": "tap",
+   "track": 0,
+   "x": 240,
+   "y": 428
+  },
+  {
+   "frame": 176,
+   "type": "tap",
+   "track": 0,
+   "x": 297,
+   "y": 76
+  }
+ ]
+}

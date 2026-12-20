@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Name Swarm – share screens mockup</title>
+<style>
+  body { margin: 0; background: #15161a; color: #ccc; font: 14px/1.45 system-ui, sans-serif; padding: 28px; }
+  h1 { color: #fff; font-size: 18px; margin: 0 0 4px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, 360px); gap: 28px 24px; margin-top: 20px; }
+  figure { margin: 0; }
+  .device { width: 360px; height: 360px; border-radius: 45px; overflow: hidden; background: #000;
+            box-shadow: 0 0 0 7px #2a2b30; }
+  canvas { width: 360px; height: 360px; display: block; }
+  figcaption { margin-top: 12px; font-size: 13px; }
+  figcaption b { color: #fff; }
+  .muted { color: #888; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>Name Swarm — sharing (mockup)</h1>
+<div class="muted">480×480 screens shown at 75 %, R60 corners. Static frames; the QR pattern is a placeholder.</div>
+<div class="grid" id="grid"></div>
+<script>
+const W = 480, CX = 240, ORANGE = '255,76,0', WHITE = '255,255,255';
+const F = {A:'01110100011000111111100011000110001',B:'11110100011000111110100011000111110',C:'01110100011000010000100001000101110',D:'11110100011000110001100011000111110',E:'11111100001000011110100001000011111',F:'11111100001000011110100001000010000',G:'01110100011000010111100011000101111',H:'10001100011000111111100011000110001',I:'01110001000010000100001000010001110',J:'00111000100001000010000101001001100',K:'10001100101010011000101001001010001',L:'10000100001000010000100001000011111',M:'10001110111010110101100011000110001',N:'10001100011100110101100111000110001',O:'01110100011000110001100011000101110',P:'11110100011000111110100001000010000',Q:'01110100011000110001101011001001101',R:'11110100011000111110101001001010001',S:'01111100001000001110000010000111110',T:'11111001000010000100001000010000100',U:'10001100011000110001100011000101110',V:'10001100011000110001100010101000100',W:'10001100011000110101101011010101010',X:'10001100010101000100010101000110001',Y:'10001100010101000100001000010000100',Z:'11111000010001000100010001000011111',
+ '0':'01110100011001110101110011000101110','1':'00100011000010000100001000010001110','2':'01110100010000100010001000100011111','3':'11110000010000101110000010000111110','4':'00010001100101010010111110001000010','5':'11111100001111000001000011000101110','6':'01110100001000011110100011000101110','7':'11111000010001000100010000100001000','8':'01110100011000101110100011000101110','9':'01110100011000101111000010000101110',
+ '%':'11001110010001000100010001001110011','-':'00000000000000011111000000000000000','.':'00000000000000000000000000110001100',' ':'00000000000000000000000000000000000'};
+function dotText(g, s, cx, cy, pitch, col, a = 1) {
+  const w = s.length * 6 * pitch - pitch; let x0 = cx - w / 2 + pitch * .5; const y0 = cy - 3 * pitch;
+  g.fillStyle = `rgba(${col},${a})`;
+  for (const ch of s) { const m = F[ch] || F[' '];
+    for (let i = 0; i < 35; i++) if (m[i] === '1') { g.beginPath(); g.arc(x0 + (i % 5) * pitch, y0 + ((i / 5) | 0) * pitch, pitch * .36, 0, 6.29); g.fill(); }
+    x0 += 6 * pitch; }
+}
+function rng(seed) { let s = seed; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function swarm(g, n, a, seed = 3) { const r = rng(seed); for (let i = 0; i < n; i++) { g.fillStyle = r() < .12 ? `rgba(${ORANGE},${a})` : `rgba(${WHITE},${a})`; g.fillRect(r() * W, r() * W, r() < .25 ? 2 : 1, 2); } }
+function nameDots(g, text, cy, size, a = 1) {
+  const off = document.createElement('canvas'); off.width = W; off.height = W; const o = off.getContext('2d');
+  o.font = `900 ${size}px "DejaVu Sans", "Arial Black", sans-serif`; o.textAlign = 'center'; o.textBaseline = 'middle';
+  o.fillStyle = '#fff'; o.fillText(text, CX, cy);
+  const d = o.getImageData(0, 0, W, W).data, r = rng(9);
+  for (let y = 0; y < W; y += 3.2) for (let x = 0; x < W; x += 3.2)
+    if (d[((y | 0) * W + (x | 0)) * 4 + 3] > 128) { g.fillStyle = r() < .12 ? `rgba(${ORANGE},${a})` : `rgba(${WHITE},${a * (.75 + .25 * r())})`; g.fillRect(x + r() * 1.5, y + r() * 1.5, 2, 2); }
+}
+function button(g, x, y, w, h, label, fill, ink, pitch = 3) {
+  g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, 10); g.fill(); dotText(g, label, x + w / 2, y + h / 2, pitch, ink);
+}
+function segmented(g, gifOn) {
+  button(g, 130, 56, 106, 40, 'GIF', gifOn ? `rgb(${ORANGE})` : 'rgb(22,22,22)', gifOn ? '0,0,0' : WHITE);
+  button(g, 244, 56, 106, 40, 'PHOTO', gifOn ? 'rgb(22,22,22)' : `rgb(${ORANGE})`, gifOn ? WHITE : '0,0,0');
+}
+function qr(g, x, y, size) {
+  const n = 29, c = size / n, r = rng(42);
+  g.fillStyle = '#fff'; g.fillRect(x - 10, y - 10, size + 20, size + 20);
+  g.fillStyle = '#000';
+  const finder = (fx, fy) => { g.fillRect(x + fx * c, y + fy * c, 7 * c, 7 * c); g.fillStyle = '#fff'; g.fillRect(x + (fx + 1) * c, y + (fy + 1) * c, 5 * c, 5 * c); g.fillStyle = '#000'; g.fillRect(x + (fx + 2) * c, y + (fy + 2) * c, 3 * c, 3 * c); };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const inF = (i < 8 && j < 8) || (i > n - 9 && j < 8) || (i < 8 && j > n - 9); if (!inF && r() < .48) g.fillRect(x + i * c, y + j * c, c, c); }
+  finder(0, 0); finder(n - 7, 0); finder(0, n - 7);
+}
+function bottomButtons(g, leftLabel, rightLabel) {
+  button(g, 92, 404, 140, 44, leftLabel, 'rgb(22,22,22)', WHITE);
+  button(g, 248, 404, 140, 44, rightLabel, `rgb(${ORANGE})`, '0,0,0');
+}
+function ring(g, p, r = 150, n = 48) {
+  for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + i / n * Math.PI * 2;
+    g.fillStyle = i / n < p ? `rgb(${ORANGE})` : 'rgb(46,46,46)'; g.beginPath(); g.arc(CX + Math.cos(a) * r, 230 + Math.sin(a) * r, 3.5, 0, 6.29); g.fill(); }
+}
+
+const screens = [
+  ['1 · Name, with share button', 'A small dotted share arrow sits at the bottom centre, dim until touched. Tapping it opens sharing; taps elsewhere still burst the name.',
+   g => { swarm(g, 500, .35); nameDots(g, 'MOSAICO', 230, 118);
+     // share icon: tray + up arrow in dots
+     const cx = CX, cy = 428; g.fillStyle = 'rgba(255,255,255,.75)';
+     const dot = (x, y) => { g.beginPath(); g.arc(x, y, 2.2, 0, 6.29); g.fill(); };
+     for (let i = 0; i < 6; i++) dot(cx, cy - 4 - i * 5);
+     dot(cx - 5, cy - 24); dot(cx + 5, cy - 24); dot(cx - 10, cy - 19); dot(cx + 10, cy - 19);
+     for (let i = 0; i <= 6; i++) dot(cx - 15 + i * 5, cy + 10);
+     dot(cx - 15, cy + 5); dot(cx - 15, cy); dot(cx + 15, cy + 5); dot(cx + 15, cy); }],
+  ['2 · Making the GIF', 'Choosing GIF records the name forming once (about 3 s) and encodes it; the ring fills as it goes. PHOTO is a still of the finished name and is ready at once.',
+   g => { swarm(g, 300, .25); segmented(g, true); ring(g, .62, 120); dotText(g, 'MAKING GIF', CX, 215, 4, WHITE); dotText(g, '62%', CX, 255, 4, ORANGE); bottomButtons(g, 'BACK', 'BLUETOOTH'); }],
+  ['3 · Share over Wi-Fi', 'A QR code opens the GIF or photo in the phone’s browser (any phone on the same Wi-Fi); long-press or Download saves it. Swapping GIF/PHOTO swaps the file behind the same code.',
+   g => { swarm(g, 300, .25); segmented(g, true); qr(g, 150, 124, 180); dotText(g, 'SCAN ON THE SAME WI-FI', CX, 345, 2.6, WHITE, .85); bottomButtons(g, 'BACK', 'BLUETOOTH'); }],
+  ['3b · No Wi-Fi', 'If Vibe Mode has no Wi-Fi saved or it can’t connect, the QR area says so; Bluetooth still works.',
+   g => { swarm(g, 300, .25); segmented(g, false); dotText(g, 'NO WI-FI', CX, 200, 5, WHITE); dotText(g, 'SET IT UP IN VIBE MODE', CX, 250, 2.6, WHITE, .7); dotText(g, 'OR USE BLUETOOTH', CX, 280, 2.6, WHITE, .7); bottomButtons(g, 'BACK', 'BLUETOOTH'); }],
+  ['4 · Choose a phone', 'The board scans for nearby phones and computers (Android, Windows, Linux; iPhones cannot receive files over Bluetooth). Tap one to send.',
+   g => { swarm(g, 250, .2); dotText(g, 'NEARBY DEVICES', CX, 72, 3.2, WHITE);
+     const names = ['PIXEL 8', 'GALAXY S24', 'LAPTOP'];
+     names.forEach((n, i) => button(g, 70, 110 + i * 62, 340, 50, n, 'rgb(22,22,22)', WHITE, 3.2));
+     dotText(g, 'SEARCHING...', CX, 312, 2.6, ORANGE, .9);
+     bottomButtons(g, 'BACK', 'SCAN AGAIN'); }],
+  ['5 · Pair', 'First time only: both screens show the same code; accept on the phone. The pairing is remembered for next time.',
+   g => { swarm(g, 250, .2); dotText(g, 'PAIR WITH', CX, 110, 3.2, WHITE, .8); dotText(g, 'PIXEL 8', CX, 145, 4, WHITE);
+     dotText(g, '482 913', CX, 225, 7, ORANGE); dotText(g, 'SAME CODE ON YOUR PHONE?', CX, 300, 2.6, WHITE, .8); dotText(g, 'ACCEPT IT THERE', CX, 328, 2.6, WHITE, .8);
+     button(g, 170, 404, 140, 44, 'CANCEL', 'rgb(22,22,22)', WHITE); }],
+  ['6 · Sending', 'The phone asks to accept the file; the ring fills as it transfers. A GIF of ~1 MB takes roughly 10 s over Bluetooth, a photo about 1 s.',
+   g => { swarm(g, 250, .2); ring(g, .35, 120); dotText(g, 'SENDING', CX, 200, 4, WHITE); dotText(g, '35%', CX, 240, 4, ORANGE); dotText(g, 'ACCEPT ON YOUR PHONE', CX, 290, 2.4, WHITE, .75);
+     button(g, 170, 404, 140, 44, 'CANCEL', 'rgb(22,22,22)', WHITE); }],
+  ['7 · Done or failed', 'Success shows SENT and returns to the name after 2 s. A decline, timeout or lost link shows why, with TRY AGAIN.',
+   g => { swarm(g, 250, .2); ring(g, 1, 120); dotText(g, 'SENT', CX, 220, 6, WHITE); dotText(g, 'TO PIXEL 8', CX, 270, 3, WHITE, .75); }],
+];
+const grid = document.getElementById('grid');
+for (const [title, text, draw] of screens) {
+  const fig = document.createElement('figure');
+  fig.innerHTML = `<div class="device"><canvas width="480" height="480"></canvas></div><figcaption><b>${title}</b><br>${text}</figcaption>`;
+  grid.appendChild(fig);
+  const g = fig.querySelector('canvas').getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, W); draw(g);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "schema": "raylib-lite-game-sim/v1",
+  "sources": [
+    "main/game_entry.c",
+    "components/app_game/app_game.c",
+    "components/app_game/app_game_share.c",
+    "components/app_game/app_game_swarm.c",
+    "components/app_game/app_game_text.c",
+    "components/app_game/app_game_glyphs.c",
+    "components/app_share_media/app_share_media.c",
+    "components/app_share_media/media_canvas.c",
+    "components/app_share_media/media_gif.c",
+    "components/app_share_media/media_png.c",
+    "components/app_share_media/media_sink.c",
+    "components/app_share_port/share_blob.c",
+    "components/app_share_port/share_port_host.c",
+    "components/app_game_runtime/app_game_runtime.c",
+    "components/app_game_runtime/game_view.c",
+    "components/app_game_runtime/game_view_share.c",
+    "components/app_game_runtime/share_service.c",
+    "components/app_game_runtime/dot_draw.c"
+  ]
+}
