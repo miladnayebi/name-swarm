@@ -7,7 +7,8 @@
 
 void share_wifi_start(void);
 void share_wifi_stop(void);
-/** Turn the radio off (frees its RAM) / back on; the web page and files stay. */
+/** Ask to disconnect / reconnect (the driver stays up); returns at once, a
+ * radio task does the work. The web page and files stay. */
 void share_wifi_suspend(void);
 void share_wifi_resume(void);
 /** Also starts the web server once an address is known (game loop only). */

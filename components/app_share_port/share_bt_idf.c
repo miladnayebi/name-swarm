@@ -31,6 +31,7 @@
 enum {
     WORKER_STACK = 4608,
     WORKER_PRIORITY = 4,
+    WORKER_CORE = 0,            /* with the controller, away from the game loop */
     QUEUE_LENGTH = 24,
     RX_BUFFER = 512,
     INQUIRY_UNITS = 8,          /* x 1.28 s = 10.2 s of searching */
@@ -761,7 +762,8 @@ static bool ensure_worker(void)
         s_bt.rx = xStreamBufferCreate(RX_BUFFER, 1);
     }
     if (!s_bt.lock || !s_bt.events || !s_bt.rx
-            || xTaskCreate(worker, "share_bt", WORKER_STACK, NULL, WORKER_PRIORITY, &s_bt.task) != pdPASS) {
+            || xTaskCreatePinnedToCore(worker, "share_bt", WORKER_STACK, NULL, WORKER_PRIORITY,
+                                       &s_bt.task, WORKER_CORE) != pdPASS) {
         s_bt.task = NULL;
         ESP_LOGE(TAG, "no memory for the Bluetooth worker");
         return false;

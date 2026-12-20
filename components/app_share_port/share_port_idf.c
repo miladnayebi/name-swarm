@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/* Board port: forwards to the Wi-Fi/web and Bluetooth parts. Wi-Fi is off
+/* Board port: forwards to the Wi-Fi/web and Bluetooth parts. Wi-Fi is disconnected
  * while the Bluetooth screen is open and comes back once Bluetooth has gone
  * quiet (the Bluetooth stack itself stays initialized, see share_bt_idf.c).
  * Game loop only. */
@@ -8,7 +8,7 @@
 #include "private/share_bt.h"
 #include "private/share_wifi.h"
 
-static bool s_resume_wifi;      /* turn Wi-Fi back on once Bluetooth is off */
+static bool s_resume_wifi;      /* reconnect Wi-Fi once Bluetooth is quiet */
 
 bool share_port_init(void)
 {
@@ -72,7 +72,7 @@ void share_port_bt_cancel(void)
 void share_port_close(void)
 {
     share_bt_close();
-    /* Off the share screen nothing is served: Wi-Fi goes off (the files stay
+    /* Off the share screen nothing is served: Wi-Fi disconnects (the files stay
      * cached) and the next share screen brings it back. */
     s_resume_wifi = false;
     share_wifi_suspend();

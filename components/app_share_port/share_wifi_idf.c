@@ -5,12 +5,21 @@
  * Threads: the game loop calls every public function; Wi-Fi/IP events arrive
  * on the default event task and the web handlers on the httpd task. They
  * share `s_wifi` under `lock`; file buffers are reference counted so a
- * download in progress keeps its file even if it is replaced. */
+ * download in progress keeps its file even if it is replaced.
+ *
+ * The driver starts once, on a small radio task, and stays up until the app
+ * exits. "Off" (share screen closed, Bluetooth screen open) only disconnects,
+ * which also makes the page unreachable. Stopping the driver each time was
+ * measured on the board: esp_wifi_stop/deinit blocked for over a second and
+ * stalled the display, more so while still connecting. The game loop only
+ * sets `want_on`; the radio task makes it so. */
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "esp_event.h"
 #include "esp_http_server.h"
 #include "esp_heap_caps.h"
@@ -35,13 +44,23 @@ enum {
     FILE_NAME_MAX = 48,
     SERVER_STACK = 4608,
     SERVER_SOCKETS = 4,
+    RADIO_STACK = 4096,         /* internal: driver start reads NVS calibration */
+    RADIO_PRIORITY = 3,
+    RADIO_CORE = 0,             /* with the Wi-Fi task, away from the game loop */
+    RADIO_STOP_WAIT_MS = 10000,
 };
 
 static struct {
     SemaphoreHandle_t lock;
-    bool started;
-    bool not_set;
-    bool suspended;             /* radio off while Bluetooth has it */
+    bool started;               /* game loop: sharing has asked for Wi-Fi */
+    bool suspended;             /* game loop: wanted disconnected (Bluetooth, share closed) */
+    atomic_bool not_set;        /* radio task: no Wi-Fi saved in Vibe Mode */
+    atomic_bool want_on;        /* game loop -> radio task */
+    atomic_bool quit;           /* game loop -> radio task: exit */
+    bool radio_live;            /* radio task only: connected or connecting */
+    bool driver_on;             /* radio task only: esp_wifi started */
+    TaskHandle_t radio_task;
+    SemaphoreHandle_t radio_done; /* given by the radio task as it exits */
     bool setup_done;            /* netif, event handlers and timer exist */
     bool have_ip;
     uint8_t fails;              /* consecutive disconnects without an address */
@@ -63,7 +82,7 @@ static struct {
 static void connect_now(void *arg)
 {
     (void)arg;
-    if (s_wifi.suspended) {
+    if (s_wifi.suspended || atomic_load(&s_wifi.not_set)) {
         return;
     }
     const esp_err_t err = esp_wifi_connect();
@@ -165,7 +184,7 @@ static esp_err_t radio_on(void)
     wifi_config_t config = {0};
     if (!load_credentials(&config)) {
         ESP_LOGI(TAG, "no Wi-Fi saved in Vibe Mode");
-        s_wifi.not_set = true;
+        atomic_store(&s_wifi.not_set, true);
         return ESP_OK;
     }
     esp_err_t err = setup_once();
@@ -218,6 +237,47 @@ static void report_start_error(esp_err_t err)
     }
 }
 
+static void radio_worker(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        bool want;
+        while ((want = atomic_load(&s_wifi.want_on)) != s_wifi.radio_live) {
+            if (want && !s_wifi.driver_on) {
+                report_start_error(radio_on());
+                s_wifi.driver_on = true;    /* radio_off() undoes a partial start */
+            } else if (want) {
+                forget_address();           /* fresh failure count */
+                connect_now(NULL);
+            } else {
+                if (s_wifi.retry) {
+                    esp_timer_stop(s_wifi.retry);
+                }
+                esp_wifi_disconnect();
+                forget_address();
+                ESP_LOGI(TAG, "disconnected");
+            }
+            s_wifi.radio_live = want;
+        }
+        if (atomic_load(&s_wifi.quit)) {
+            if (s_wifi.driver_on) {
+                radio_off();
+                s_wifi.driver_on = false;
+            }
+            s_wifi.radio_live = false;
+            xSemaphoreGive(s_wifi.radio_done);
+            vTaskDelete(NULL);
+        }
+    }
+}
+
+static void want_radio(bool on)
+{
+    atomic_store(&s_wifi.want_on, on);
+    xTaskNotifyGive(s_wifi.radio_task);
+}
+
 void share_wifi_start(void)
 {
     if (s_wifi.started) {
@@ -226,19 +286,30 @@ void share_wifi_start(void)
     if (!s_wifi.lock && !(s_wifi.lock = xSemaphoreCreateMutex())) {
         return;
     }
+    if (!s_wifi.radio_done && !(s_wifi.radio_done = xSemaphoreCreateBinary())) {
+        return;
+    }
+    atomic_store(&s_wifi.quit, false);
+    if (!s_wifi.radio_task
+            && xTaskCreatePinnedToCore(radio_worker, "share_wifi", RADIO_STACK, NULL, RADIO_PRIORITY,
+                                       &s_wifi.radio_task, RADIO_CORE) != pdPASS) {
+        s_wifi.radio_task = NULL;
+        report_start_error(ESP_ERR_NO_MEM);
+        s_wifi.started = true;      /* shows "not found" rather than spinning */
+        return;
+    }
     s_wifi.started = true;
     s_wifi.suspended = false;
-    report_start_error(radio_on());
+    want_radio(true);
 }
 
 void share_wifi_suspend(void)
 {
-    if (!s_wifi.started || s_wifi.not_set || s_wifi.suspended) {
+    if (!s_wifi.started || !s_wifi.radio_task || s_wifi.suspended) {
         return;
     }
     s_wifi.suspended = true;
-    radio_off();
-    ESP_LOGI(TAG, "suspended");
+    want_radio(false);
 }
 
 void share_wifi_resume(void)
@@ -247,11 +318,11 @@ void share_wifi_resume(void)
         share_wifi_start();
         return;
     }
-    if (!s_wifi.suspended) {
+    if (!s_wifi.radio_task || !s_wifi.suspended) {
         return;
     }
     s_wifi.suspended = false;
-    report_start_error(radio_on());
+    want_radio(true);
 }
 
 /* ---- Web page */
@@ -407,7 +478,7 @@ app_game_wifi_t share_wifi_poll(void)
     if (!s_wifi.started) {
         return APP_GAME_WIFI_OFF;
     }
-    if (s_wifi.not_set) {
+    if (atomic_load(&s_wifi.not_set)) {
         return APP_GAME_WIFI_NOT_SET;
     }
     if (s_wifi.suspended) {
@@ -491,8 +562,14 @@ void share_wifi_stop(void)
         s_wifi.server = NULL;
     }
     share_wifi_unpublish();
-    if (s_wifi.started && !s_wifi.not_set && !s_wifi.suspended) {
-        radio_off();
+    if (s_wifi.radio_task) {
+        /* Shutdown may wait: the radio task turns the driver off, then exits. */
+        atomic_store(&s_wifi.quit, true);
+        want_radio(false);
+        if (xSemaphoreTake(s_wifi.radio_done, pdMS_TO_TICKS(RADIO_STOP_WAIT_MS)) != pdTRUE) {
+            ESP_LOGE(TAG, "radio task did not stop");
+        }
+        s_wifi.radio_task = NULL;
     }
     if (s_wifi.setup_done) {
         esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, s_wifi.wifi_handler);
@@ -503,6 +580,6 @@ void share_wifi_stop(void)
         s_wifi.setup_done = false;      /* the station netif is kept for reuse */
     }
     s_wifi.started = false;
-    s_wifi.not_set = false;
+    atomic_store(&s_wifi.not_set, false);
     s_wifi.suspended = false;
 }

@@ -37,8 +37,8 @@ The share icon under the name opens sharing, as confirmed in
   accept it and then the file on the phone. Android, Windows and Linux can
   receive files this way; iPhones cannot.
 
-Opening the Bluetooth screen turns Wi-Fi off and going back turns it on again.
-Leaving the share screen turns Wi-Fi off, so the page is only reachable while
+Opening the Bluetooth screen disconnects Wi-Fi and going back reconnects it.
+Leaving the share screen disconnects Wi-Fi, so the page is only reachable while
 sharing is open.
 Bluetooth starts on first use and stays initialized until the board restarts:
 the ESP32-S31 controller in this ESP-IDF crashes if started a second time after
